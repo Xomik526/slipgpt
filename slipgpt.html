@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101010"><title>slipGPT</title>
+<style>
+:root{color-scheme:dark;--bg:#101010;--panel:#191919;--line:#2b2b2b;--muted:#929292;--text:#f4f4f4;--accent:#f4f4f4}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;min-height:100vh}
+.app{min-height:100vh;display:flex;flex-direction:column;max-width:980px;margin:auto;padding:0 18px}.top{height:68px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line)}.brand{font-weight:750;font-size:21px;letter-spacing:-.7px}.brand span{color:#999}.menu{border:1px solid var(--line);background:transparent;color:#ddd;border-radius:12px;padding:9px 13px;font-size:14px}
+main{width:100%;max-width:760px;margin:0 auto;flex:1;display:flex;flex-direction:column;padding:64px 0 24px}.intro{text-align:center;margin:auto 0 36px}.mark{width:46px;height:46px;border:1px solid #444;border-radius:15px;display:grid;place-items:center;margin:0 auto 22px;font-weight:800;font-size:21px}.intro h1{font-size:clamp(28px,6vw,42px);line-height:1.15;letter-spacing:-1.5px;margin:0 0 12px}.intro p{color:var(--muted);margin:0}.suggestions{display:flex;gap:9px;justify-content:center;flex-wrap:wrap;margin:25px 0 34px}.chip{border:1px solid var(--line);background:#171717;color:#ddd;padding:10px 14px;border-radius:999px;font-size:13px}
+.chat{display:flex;flex-direction:column;gap:16px;min-height:80px}.msg{padding:14px 16px;border-radius:16px;max-width:88%;white-space:pre-wrap;overflow-wrap:anywhere}.user{align-self:flex-end;background:#eeeeee;color:#111}.bot{align-self:flex-start;background:var(--panel);border:1px solid var(--line)}.composer{margin-top:22px;border:1px solid #393939;background:#171717;border-radius:19px;padding:12px;display:flex;align-items:flex-end;gap:10px;box-shadow:0 12px 35px #0005}.composer textarea{flex:1;resize:none;max-height:140px;min-height:46px;border:0;outline:0;background:transparent;color:var(--text);font:inherit;padding:10px 8px}.composer textarea::placeholder{color:#777}.send{width:46px;height:46px;border:0;border-radius:14px;background:#f1f1f1;color:#111;font-size:22px;font-weight:700}.send:disabled{opacity:.45}.note{text-align:center;color:#777;font-size:12px;margin:12px 0 0}.footer{color:#666;text-align:center;font-size:12px;padding:16px 0 22px}
+@media(max-width:600px){.app{padding:0 14px}.top{height:60px}main{padding-top:46px}.intro{margin-bottom:28px}.suggestions{margin:20px 0 26px}.chip{font-size:12px;padding:9px 12px}}
+</style></head>
+<body><div class="app"><header class="top"><div class="brand">slip<span>GPT</span></div><button class="menu" id="newChat">＋ Новый чат</button></header>
+<main><section class="intro" id="intro"><div class="mark">s</div><h1>Чем займёмся сегодня?</h1><p>Твой AI-помощник. Просто напиши, что нужно.</p><div class="suggestions"><button class="chip">✍️ Помоги написать текст</button><button class="chip">💡 Придумай идею</button><button class="chip">📚 Объясни сложное</button></div></section>
+<section class="chat" id="chat" aria-live="polite"></section>
+<form class="composer" id="form"><textarea id="prompt" rows="1" placeholder="Напиши сообщение slipGPT..." aria-label="Сообщение"></textarea><button class="send" id="send" aria-label="Отправить">↑</button></form><p class="note">Демонстрационный интерфейс. Настоящий AI подключим отдельно.</p></main><footer class="footer">slipGPT · Пространство для идей</footer></div>
+<script>
+const form=document.getElementById('form'),input=document.getElementById('prompt'),chat=document.getElementById('chat'),intro=document.getElementById('intro'),send=document.getElementById('send');
+function add(text,kind){const el=document.createElement('div');el.className='msg '+kind;el.textContent=text;chat.appendChild(el);el.scrollIntoView({behavior:'smooth',block:'nearest'});}
+form.addEventListener('submit',e=>{e.preventDefault();const value=input.value.trim();if(!value)return;intro.style.display='none';add(value,'user');input.value='';send.disabled=true;setTimeout(()=>{add('Я получил твоё сообщение. Сейчас это демонстрационная версия slipGPT без подключённой AI-модели. Следующий этап — подключить настоящий искусственный интеллект.','bot');send.disabled=false;input.focus();},350);});
+document.querySelectorAll('.chip').forEach(b=>b.addEventListener('click',()=>{input.value=b.textContent.replace(/^\S+\s*/, '');input.focus();}));
+document.getElementById('newChat').addEventListener('click',()=>{chat.innerHTML='';intro.style.display='block';input.value='';input.focus();});
+input.addEventListener('input',()=>{input.style.height='auto';input.style.height=Math.min(input.scrollHeight,140)+'px';});
+</script></body></html>
