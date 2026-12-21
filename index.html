@@ -8,18 +8,23 @@
 <title>slipGPT</title>
 <style>
 :root{color-scheme:dark;--bg:#090909;--panel:#141414;--panel2:#1d1d1d;--line:#292929;--text:#f4f4f4;--muted:#929292}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,sans-serif}
-button,input,textarea{font:inherit}button{cursor:pointer;color:inherit;border:1px solid var(--line);background:var(--panel2);border-radius:13px;padding:10px 13px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,sans-serif}
+button,input,textarea{font:inherit}
+button{cursor:pointer;color:inherit;border:1px solid var(--line);background:var(--panel2);border-radius:13px;padding:10px 13px}
 button:disabled{opacity:.45;cursor:default}
 .app{height:100dvh;display:flex;flex-direction:column;max-width:900px;margin:auto}
 header{min-height:64px;display:flex;align-items:center;justify-content:space-between;padding:0 12px;border-bottom:1px solid var(--line);gap:8px}
-.brand{font-weight:750;font-size:19px;white-space:nowrap}.brand span{color:#8e8e8e}
-.actions{display:flex;gap:6px;align-items:center}.actions button{font-size:12px;padding:9px}
+.brand{font-weight:750;font-size:19px;white-space:nowrap}
+.brand span{color:#8e8e8e}
+.actions{display:flex;gap:6px;align-items:center}
+.actions button{font-size:12px;padding:9px}
 #accountBtn{max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 main{flex:1;overflow:auto;padding:22px 16px 30px}
 .intro{min-height:55%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
 .logo{width:58px;height:58px;border:1px solid #444;border-radius:20px;display:grid;place-items:center;font-size:24px;font-weight:800;margin-bottom:18px}
-h1{font-size:27px;margin:0 0 7px;letter-spacing:-1px}.intro p{color:var(--muted);margin:0}
+h1{font-size:27px;margin:0 0 7px;letter-spacing:-1px}
+.intro p{color:var(--muted);margin:0}
 .messages{display:flex;flex-direction:column;gap:15px;max-width:720px;margin:auto}
 .msg{max-width:86%;padding:12px 15px;border-radius:17px;white-space:pre-wrap;overflow-wrap:anywhere}
 .msg.user{align-self:flex-end;background:#f0f0f0;color:#111;border-bottom-right-radius:5px}
@@ -54,6 +59,7 @@ textarea{flex:1;min-width:0;resize:none;max-height:130px;border:0;outline:0;back
 </style>
 </head>
 <body>
+
 <div class="app">
 <header>
 <div class="brand">slip<span>GPT</span></div>
@@ -63,6 +69,7 @@ textarea{flex:1;min-width:0;resize:none;max-height:130px;border:0;outline:0;back
 <button id="newBtn">＋ Новый чат</button>
 </div>
 </header>
+
 <main id="main">
 <section class="intro" id="intro">
 <div class="logo">S</div>
@@ -71,6 +78,7 @@ textarea{flex:1;min-width:0;resize:none;max-height:130px;border:0;outline:0;back
 </section>
 <section class="messages" id="messages"></section>
 </main>
+
 <footer>
 <div id="fileNames"></div>
 <div class="tools">
@@ -100,8 +108,8 @@ textarea{flex:1;min-width:0;resize:none;max-height:130px;border:0;outline:0;back
 <div class="modalPanel">
 <h2 id="authTitle">Вход в slipGPT</h2>
 <p id="authDescription">Войди, чтобы хранить историю чатов в облаке.</p>
-<input id="emailInput" type="email" placeholder="Электронная почта" autocomplete="email">
-<input id="passwordInput" type="password" placeholder="Пароль" autocomplete="current-password">
+<input id="emailInput" type="email" placeholder="Электронная почта">
+<input id="passwordInput" type="password" placeholder="Пароль">
 <div class="modalButtons">
 <button class="primary" id="authSubmit">Войти</button>
 <button id="authSwitch">Регистрация</button>
@@ -117,48 +125,110 @@ const API_URL='https://slipgpt-api.nikitakuzov59.workers.dev/';
 const SUPABASE_URL='https://wnxernwqbukexupuuztz.supabase.co';
 const SUPABASE_KEY='sb_publishable_X0GMoST6Eo97Rj21rE7Gbw_WADIxb6f';
 
-const main=document.getElementById('main');
-const intro=document.getElementById('intro');
-const messages=document.getElementById('messages');
-const form=document.getElementById('form');
-const input=document.getElementById('input');
-const send=document.getElementById('send');
-const statusEl=document.getElementById('status');
-const fileNames=document.getElementById('fileNames');
-const photoInput=document.getElementById('photoInput');
-const videoInput=document.getElementById('videoInput');
-const drawer=document.getElementById('drawer');
-const chatList=document.getElementById('chatList');
-const authModal=document.getElementById('authModal');
+const $=id=>document.getElementById(id);
+const main=$('main'),intro=$('intro'),messages=$('messages');
+const form=$('form'),input=$('input'),send=$('send');
+const statusEl=$('status'),fileNames=$('fileNames');
+const drawer=$('drawer'),chatList=$('chatList'),authModal=$('authModal');
 
-let selectedFiles=[],lastBotText='',recorder=null,currentChatId=null;
-let chats=JSON.parse(localStorage.getItem('slipgpt_chats_v1')||'[]');
+let selectedFiles=[];
+let lastBotText='';
+let recorder=null;
+let currentChatId=null;
 let currentUser=null;
 let supabaseClient=null;
 let authMode='login';
+let sending=false;
+
+let chats=[];
+try{
+ chats=JSON.parse(localStorage.getItem('slipgpt_chats_v1')||'[]');
+ if(!Array.isArray(chats))chats=[];
+}catch(e){chats=[];}
+
+function setStatus(text){statusEl.textContent=text;}
 
 function saveChats(){
  localStorage.setItem('slipgpt_chats_v1',JSON.stringify(chats));
 }
 
-function setStatus(text){statusEl.textContent=text}
+function findCurrentChat(){
+ return chats.find(c=>c.id===currentChatId);
+}
+
+function ensureChat(){
+ let chat=findCurrentChat();
+ if(!chat){
+  chat={
+   id:'local-'+Date.now()+'-'+Math.random().toString(36).slice(2,8),
+   cloudId:null,
+   title:'Новый чат',
+   messages:[]
+  };
+  chats.unshift(chat);
+  currentChatId=chat.id;
+ }
+ return chat;
+}
 
 function newChat(){
- currentChatId=String(Date.now());
- chats.unshift({id:currentChatId,title:'Новый чат',messages:[]});
- saveChats();
+ currentChatId=null;
  messages.innerHTML='';
  intro.style.display='flex';
  renderHistory();
  input.focus();
 }
 
-function ensureChat(){
- if(!currentChatId){
-  currentChatId=String(Date.now());
-  chats.unshift({id:currentChatId,title:'Новый чат',messages:[]});
+function addMessage(text,role,files=[]){
+ const el=document.createElement('div');
+ el.className='msg '+role;
+ el.textContent=text;
+
+ if(files.length){
+  const small=document.createElement('small');
+  small.textContent='Вложения: '+files.map(f=>f.name).join(', ')+' (обработка файлов пока не подключена)';
+  el.appendChild(small);
  }
- return chats.find(c=>c.id===currentChatId);
+
+ messages.appendChild(el);
+ main.scrollTop=main.scrollHeight;
+}
+
+function showChat(chat){
+ currentChatId=chat.id;
+ messages.innerHTML='';
+ intro.style.display=chat.messages.length?'none':'flex';
+
+ chat.messages.forEach(m=>{
+  addMessage(m.text,m.role,(m.files||[]).map(f=>({name:f.name})));
+ });
+
+ drawer.classList.remove('open');
+}
+
+function renderHistory(){
+ chatList.innerHTML='';
+
+ if(!chats.length){
+  chatList.innerHTML='<div class="empty">Сохранённых чатов пока нет.</div>';
+  return;
+ }
+
+ chats.forEach(chat=>{
+  const row=document.createElement('div');
+  row.className='chatItem';
+
+  const open=document.createElement('button');
+  open.textContent=chat.title||'Чат';
+  open.onclick=()=>showChat(chat);
+
+  const del=document.createElement('button');
+  del.textContent='×';
+  del.onclick=()=>deleteChat(chat);
+
+  row.append(open,del);
+  chatList.append(row);
+ });
 }
 
 async function ensureCloudChat(chat){
@@ -172,16 +242,34 @@ async function ensureCloudChat(chat){
   .single();
 
  if(error)throw error;
+
  chat.cloudId=data.id;
- chat.id=data.id;
  saveChats();
  return data.id;
 }
 
+async function saveMessageToCloud(chat,role,text){
+ if(!currentUser||!supabaseClient)return;
+
+ const cloudId=await ensureCloudChat(chat);
+
+ const {error}=await supabaseClient
+  .from('messages')
+  .insert({
+   chat_id:cloudId,
+   role:role,
+   content:text
+  });
+
+ if(error)throw error;
+}
+
 async function storeMessage(role,text,files=[]){
  const chat=ensureChat();
+
  chat.messages.push({
-  role,text,
+  role,
+  text,
   files:files.map(f=>({name:f.name,type:f.type}))
  });
 
@@ -192,79 +280,35 @@ async function storeMessage(role,text,files=[]){
  saveChats();
  renderHistory();
 
- if(currentUser&&supabaseClient){
-  try{
-   const cloudId=await ensureCloudChat(chat);
-   const {error}=await supabaseClient.from('messages').insert({
-    chat_id:cloudId,
-    role,
-    content:text
-   });
-   if(error)throw error;
-  }catch(error){
-   console.error('Ошибка облачного сохранения:',error);
-   setStatus('Не удалось сохранить сообщение в облаке: '+error.message);
-  }
+ try{
+  await saveMessageToCloud(chat,role,text);
+ }catch(error){
+  console.error('Cloud save error:',error);
+  setStatus('Локально сохранено. Ошибка облака: '+error.message);
  }
-}
-
-function addMessage(text,role,files=[]){
- const el=document.createElement('div');
- el.className='msg '+role;
- el.textContent=text;
- if(files.length){
-  const small=document.createElement('small');
-  small.textContent='Вложения: '+files.map(f=>f.name).join(', ')+' (сами файлы пока не отправляются в AI)';
-  el.appendChild(small);
- }
- messages.appendChild(el);
- main.scrollTop=main.scrollHeight;
-}
-
-function showChat(chat){
- currentChatId=chat.id;
- messages.innerHTML='';
- intro.style.display=chat.messages.length?'none':'flex';
- chat.messages.forEach(m=>{
-  addMessage(m.text,m.role,(m.files||[]).map(f=>({name:f.name})));
- });
- drawer.classList.remove('open');
 }
 
 async function deleteChat(chat){
- if(chat.cloudId&&currentUser){
-  const {error}=await supabaseClient.from('chats').delete().eq('id',chat.cloudId);
-  if(error){setStatus('Не удалось удалить чат из облака: '+error.message);return;}
- }
- chats=chats.filter(x=>x.id!==chat.id);
- if(currentChatId===chat.id){
-  currentChatId=null;
-  messages.innerHTML='';
-  intro.style.display='flex';
- }
- saveChats();
- renderHistory();
-}
+ try{
+  if(chat.cloudId&&currentUser){
+   const {error}=await supabaseClient
+    .from('chats').delete().eq('id',chat.cloudId);
+   if(error)throw error;
+  }
 
-function renderHistory(){
- chatList.innerHTML='';
- if(!chats.length){
-  chatList.innerHTML='<div class="empty">Сохранённых чатов пока нет.</div>';
-  return;
+  chats=chats.filter(c=>c.id!==chat.id);
+
+  if(currentChatId===chat.id){
+   currentChatId=null;
+   messages.innerHTML='';
+   intro.style.display='flex';
+  }
+
+  saveChats();
+  renderHistory();
+ }catch(error){
+  setStatus('Не удалось удалить чат: '+error.message);
  }
- chats.forEach(c=>{
-  const row=document.createElement('div');
-  row.className='chatItem';
-  const open=document.createElement('button');
-  open.textContent=c.title||'Чат';
-  open.onclick=()=>showChat(c);
-  const del=document.createElement('button');
-  del.textContent='×';
-  del.title='Удалить чат';
-  del.onclick=()=>deleteChat(c);
-  row.append(open,del);
-  chatList.append(row);
- });
 }
 
 function renderFiles(){
@@ -274,30 +318,34 @@ function renderFiles(){
 
 async function loadCloudChats(){
  if(!currentUser||!supabaseClient)return;
+
  setStatus('Загружаем облачную историю...');
 
  try{
   const {data:cloudChats,error}=await supabaseClient
-   .from('chats').select('id,title,created_at')
+   .from('chats')
+   .select('id,title,created_at')
    .eq('user_id',currentUser.id)
    .order('created_at',{ascending:false});
 
   if(error)throw error;
 
-  const cloudIds=(cloudChats||[]).map(c=>c.id);
+  const ids=(cloudChats||[]).map(c=>c.id);
   let cloudMessages=[];
 
-  if(cloudIds.length){
-   const result=await supabaseClient.from('messages')
+  if(ids.length){
+   const result=await supabaseClient
+    .from('messages')
     .select('id,chat_id,role,content,created_at')
-    .in('chat_id',cloudIds)
+    .in('chat_id',ids)
     .order('created_at',{ascending:true});
+
    if(result.error)throw result.error;
    cloudMessages=result.data||[];
   }
 
   const remote=cloudChats.map(c=>({
-   id:c.id,
+   id:'cloud-'+c.id,
    cloudId:c.id,
    title:c.title,
    messages:cloudMessages
@@ -308,13 +356,13 @@ async function loadCloudChats(){
   const localOnly=chats.filter(c=>!c.cloudId);
 
   for(const chat of localOnly){
-   const {data:newChat,error:newChatError}=await supabaseClient
+   const {data:newChat,error:newError}=await supabaseClient
     .from('chats')
     .insert({user_id:currentUser.id,title:chat.title||'Новый чат'})
     .select('id')
     .single();
 
-   if(newChatError)throw newChatError;
+   if(newError)throw newError;
 
    if(chat.messages.length){
     const rows=chat.messages.map(m=>({
@@ -322,31 +370,41 @@ async function loadCloudChats(){
      role:m.role,
      content:m.text||''
     }));
-    const {error:messageError}=await supabaseClient.from('messages').insert(rows);
-    if(messageError)throw messageError;
+
+    const {error:msgError}=await supabaseClient
+     .from('messages').insert(rows);
+
+    if(msgError)throw msgError;
    }
   }
 
   if(localOnly.length){
-   const {data:updatedChats,error:updatedError}=await supabaseClient
-    .from('chats').select('id,title,created_at')
+   const result=await supabaseClient
+    .from('chats')
+    .select('id,title,created_at')
     .eq('user_id',currentUser.id)
     .order('created_at',{ascending:false});
-   if(updatedError)throw updatedError;
 
-   const ids=updatedChats.map(c=>c.id);
-   let updatedMessages=[];
-   if(ids.length){
-    const result=await supabaseClient.from('messages')
+   if(result.error)throw result.error;
+
+   const allIds=result.data.map(c=>c.id);
+   let allMessages=[];
+
+   if(allIds.length){
+    const m=await supabaseClient.from('messages')
      .select('id,chat_id,role,content,created_at')
-     .in('chat_id',ids).order('created_at',{ascending:true});
-    if(result.error)throw result.error;
-    updatedMessages=result.data||[];
+     .in('chat_id',allIds)
+     .order('created_at',{ascending:true});
+
+    if(m.error)throw m.error;
+    allMessages=m.data||[];
    }
 
-   chats=updatedChats.map(c=>({
-    id:c.id,cloudId:c.id,title:c.title,
-    messages:updatedMessages.filter(m=>m.chat_id===c.id)
+   chats=result.data.map(c=>({
+    id:'cloud-'+c.id,
+    cloudId:c.id,
+    title:c.title,
+    messages:allMessages.filter(m=>m.chat_id===c.id)
      .map(m=>({role:m.role,text:m.content,files:[]}))
    }));
   }else{
@@ -358,85 +416,91 @@ async function loadCloudChats(){
   setStatus('Облачная история синхронизирована.');
  }catch(error){
   console.error(error);
-  setStatus('Ошибка загрузки облачной истории: '+error.message);
+  setStatus('Ошибка синхронизации: '+error.message);
  }
 }
 
 function updateAccountButton(){
- const button=document.getElementById('accountBtn');
- button.textContent=currentUser?currentUser.email:'Войти';
+ $('accountBtn').textContent=currentUser?currentUser.email:'Войти';
+}
+
+function updateAuthView(){
+ $('authTitle').textContent=currentUser?'Аккаунт slipGPT':
+  authMode==='login'?'Вход в slipGPT':'Регистрация slipGPT';
+
+ $('authDescription').textContent=currentUser?
+  'Ты вошёл в свой аккаунт. История чатов хранится в облаке.':
+  'Войди или создай аккаунт, чтобы хранить чаты в облаке.';
+
+ $('authSubmit').textContent=currentUser?'Выйти':
+  authMode==='login'?'Войти':'Создать аккаунт';
+
+ $('authSwitch').style.display=currentUser?'none':'block';
+ $('authSwitch').textContent=authMode==='login'?
+  'Регистрация':'У меня уже есть аккаунт';
+
+ $('emailInput').style.display=currentUser?'none':'block';
+ $('passwordInput').style.display=currentUser?'none':'block';
+ $('authStatus').textContent='';
 }
 
 function openAuth(){
- authMode=currentUser?'account':'login';
+ authMode=currentUser?'login':'login';
  updateAuthView();
  authModal.classList.add('open');
 }
 
-function updateAuthView(){
- document.getElementById('authTitle').textContent=
-  currentUser?'Аккаунт slipGPT':authMode==='login'?'Вход в slipGPT':'Регистрация slipGPT';
- document.getElementById('authDescription').textContent=
-  currentUser?'Ты вошёл в свой аккаунт. История чатов синхронизируется с облаком.':
-  'Войди или создай аккаунт, чтобы хранить чаты в облаке.';
- document.getElementById('authSubmit').textContent=
-  currentUser?'Выйти':authMode==='login'?'Войти':'Создать аккаунт';
- document.getElementById('authSwitch').style.display=currentUser?'none':'block';
- document.getElementById('authSwitch').textContent=
-  authMode==='login'?'Регистрация':'У меня уже есть аккаунт';
- document.getElementById('emailInput').style.display=currentUser?'none':'block';
- document.getElementById('passwordInput').style.display=currentUser?'none':'block';
- document.getElementById('authStatus').textContent='';
-}
+$('accountBtn').onclick=openAuth;
+$('authClose').onclick=()=>authModal.classList.remove('open');
 
-document.getElementById('accountBtn').onclick=openAuth;
-document.getElementById('authClose').onclick=()=>authModal.classList.remove('open');
-
-document.getElementById('authSwitch').onclick=()=>{
+$('authSwitch').onclick=()=>{
  authMode=authMode==='login'?'register':'login';
  updateAuthView();
 };
 
-document.getElementById('authSubmit').onclick=async()=>{
- const authStatus=document.getElementById('authStatus');
- const button=document.getElementById('authSubmit');
+$('authSubmit').onclick=async()=>{
+ const button=$('authSubmit');
+ const result=$('authStatus');
 
  if(currentUser){
   button.disabled=true;
   const {error}=await supabaseClient.auth.signOut();
   button.disabled=false;
-  if(error){authStatus.textContent=error.message;return;}
+
+  if(error){result.textContent=error.message;return;}
+
   currentUser=null;
   updateAccountButton();
   authModal.classList.remove('open');
-  authStatus.textContent='';
-  setStatus('Ты вышел из аккаунта.');
+  setStatus('Выход выполнен.');
   return;
  }
 
- const email=document.getElementById('emailInput').value.trim();
- const password=document.getElementById('passwordInput').value;
+ const email=$('emailInput').value.trim();
+ const password=$('passwordInput').value;
 
  if(!email||!password){
-  authStatus.textContent='Введи электронную почту и пароль.';
+  result.textContent='Введи почту и пароль.';
   return;
  }
+
  if(password.length<6){
-  authStatus.textContent='Пароль должен содержать минимум 6 символов.';
+  result.textContent='Пароль должен содержать минимум 6 символов.';
   return;
  }
 
  button.disabled=true;
- authStatus.textContent='Подключаем аккаунт...';
+ result.textContent='Подключаем аккаунт...';
 
  try{
   if(authMode==='register'){
    const {data,error}=await supabaseClient.auth.signUp({email,password});
    if(error)throw error;
+
    if(!data.session){
-    authStatus.textContent='Регистрация создана. Проверь почту для подтверждения адреса.';
+    result.textContent='Регистрация создана. Проверь почту для подтверждения.';
    }else{
-    authStatus.textContent='Аккаунт создан.';
+    result.textContent='Аккаунт создан.';
    }
   }else{
    const {error}=await supabaseClient.auth.signInWithPassword({email,password});
@@ -444,95 +508,163 @@ document.getElementById('authSubmit').onclick=async()=>{
    authModal.classList.remove('open');
   }
  }catch(error){
-  authStatus.textContent='Ошибка: '+error.message;
+  result.textContent='Ошибка: '+error.message;
  }finally{
   button.disabled=false;
  }
 };
 
-document.getElementById('historyBtn').onclick=()=>{
+$('historyBtn').onclick=()=>{
  renderHistory();
  drawer.classList.add('open');
 };
-document.getElementById('closeDrawer').onclick=()=>drawer.classList.remove('open');
+$('closeDrawer').onclick=()=>drawer.classList.remove('open');
 drawer.onclick=e=>{if(e.target===drawer)drawer.classList.remove('open')};
-document.getElementById('newBtn').onclick=newChat;
+$('newBtn').onclick=newChat;
 
-document.getElementById('photoBtn').onclick=()=>photoInput.click();
-document.getElementById('videoBtn').onclick=()=>videoInput.click();
+$('photoBtn').onclick=()=>$('photoInput').click();
+$('videoBtn').onclick=()=>$('videoInput').click();
 
-photoInput.onchange=()=>{
- selectedFiles.push(...photoInput.files);
+$('photoInput').onchange=e=>{
+ selectedFiles.push(...e.target.files);
  renderFiles();
- photoInput.value='';
+ e.target.value='';
 };
-videoInput.onchange=()=>{
- selectedFiles.push(...videoInput.files);
+$('videoInput').onchange=e=>{
+ selectedFiles.push(...e.target.files);
  renderFiles();
- videoInput.value='';
+ e.target.value='';
 };
 
-document.getElementById('voiceBtn').onclick=async()=>{
+$('voiceBtn').onclick=async()=>{
  try{
-  if(recorder&&recorder.state==='recording'){recorder.stop();return;}
+  if(recorder&&recorder.state==='recording'){
+   recorder.stop();
+   return;
+  }
+
   const stream=await navigator.mediaDevices.getUserMedia({audio:true});
   const chunks=[];
   recorder=new MediaRecorder(stream);
   recorder.ondataavailable=e=>chunks.push(e.data);
+
   recorder.onstop=()=>{
    const blob=new Blob(chunks,{type:recorder.mimeType||'audio/webm'});
    selectedFiles.push(new File([blob],'Голосовое сообщение.webm',{type:blob.type}));
    renderFiles();
    stream.getTracks().forEach(t=>t.stop());
-   setStatus('Голос записан. Распознавание речи пока не подключено.');
+   setStatus('Голос записан. Распознавание пока не подключено.');
   };
+
   recorder.start();
-  setStatus('Идёт запись. Нажми 🎙 Голос ещё раз, чтобы остановить.');
- }catch(e){setStatus('Не удалось включить микрофон: '+e.message);}
+  setStatus('Идёт запись. Нажми кнопку ещё раз, чтобы остановить.');
+ }catch(error){
+  setStatus('Ошибка микрофона: '+error.message);
+ }
 };
 
-document.getElementById('speakBtn').onclick=()=>{
+$('speakBtn').onclick=()=>{
  if(!lastBotText)return;
- const u=new SpeechSynthesisUtterance(lastBotText);
- u.lang='ru-RU';
+ const utterance=new SpeechSynthesisUtterance(lastBotText);
+ utterance.lang='ru-RU';
  speechSynthesis.cancel();
- speechSynthesis.speak(u);
+ speechSynthesis.speak(utterance);
 };
 
 form.addEventListener('submit',async e=>{
  e.preventDefault();
+
+ if(sending)return;
+
  const value=input.value.trim();
  if(!value&&!selectedFiles.length)return;
 
- intro.style.display='none';
- const files=[...selectedFiles];
- addMessage(value||'Вложения','user',files);
- await storeMessage('user',value||'Вложения',files);
-
- input.value='';
- selectedFiles=[];
- renderFiles();
- setStatus('slipGPT думает...');
+ sending=true;
  send.disabled=true;
+ input.disabled=true;
+
+ const files=[...selectedFiles];
+ const message=value||'Вложения';
 
  try{
-  const response=await fetch(API_URL,{
-   method:'POST',
-   headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({message:value||'Пользователь отправил вложение. Объясни, что обработка файлов пока не подключена.'})
-  });
-  const data=await response.json();
-  if(!response.ok)throw new Error(data.error||'Ошибка сервера');
-  lastBotText=data.reply||'Пустой ответ от AI.';
- }catch(error){
-  lastBotText='Не удалось подключиться к AI: '+error.message;
- }
+  intro.style.display='none';
 
- addMessage(lastBotText,'bot');
- await storeMessage('assistant',lastBotText);
- setStatus('');
- send.disabled=false;
- input.focus();
+  const chat=ensureChat();
+  addMessage(message,'user',files);
+
+  input.value='';
+  selectedFiles=[];
+  renderFiles();
+
+  chat.messages.push({
+   role:'user',
+   text:message,
+   files:files.map(f=>({name:f.name,type:f.type}))
+  });
+
+  if(chat.title==='Новый чат'&&value){
+   chat.title=value.slice(0,38);
+  }
+
+  saveChats();
+  renderHistory();
+
+  try{
+   await saveMessageToCloud(chat,'user',message);
+  }catch(error){
+   console.error(error);
+   setStatus('Сообщение сохранено локально. Облако: '+error.message);
+  }
+
+  setStatus('slipGPT думает...');
+
+  let reply='';
+
+  try{
+   const response=await fetch(API_URL,{
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({
+     message:value||'Пользователь отправил вложение. Обработка файлов пока не подключена.'
+    })
+   });
+
+   const data=await response.json();
+   if(!response.ok)throw new Error(data.error||'Ошибка сервера');
+   reply=data.reply||'Пустой ответ от AI.';
+  }catch(error){
+   reply='Не удалось подключиться к AI: '+error.message;
+  }
+
+  lastBotText=reply;
+  addMessage(reply,'bot');
+
+  chat.messages.push({role:'assistant',text:reply,files:[]});
+  saveChats();
+
+  try{
+   await saveMessageToCloud(chat,'assistant',reply);
+  }catch(error){
+   console.error(error);
+   setStatus('Ответ получен, но облачное сохранение не удалось: '+error.message);
+  }
+
+  if(!statusEl.textContent.startsWith('Ответ получен')&&
+     !statusEl.textContent.startsWith('Сообщение сохранено')){
+   setStatus('');
+  }
+
+  renderHistory();
+
+ }catch(error){
+  console.error(error);
+  setStatus('Ошибка чата: '+error.message);
+ }finally{
+  sending=false;
+  send.disabled=false;
+  input.disabled=false;
+  input.focus();
+ }
 });
 
 input.addEventListener('keydown',e=>{
@@ -543,35 +675,44 @@ input.addEventListener('keydown',e=>{
 });
 
 async function init(){
+ renderHistory();
+
  if(!window.supabase){
-  setStatus('Не удалось загрузить библиотеку Supabase. Проверь подключение к интернету.');
+  setStatus('Не удалось загрузить Supabase. Проверь интернет.');
   return;
  }
 
  supabaseClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 
- const {data}=await supabaseClient.auth.getSession();
+ const {data,error}=await supabaseClient.auth.getSession();
+
+ if(error){
+  setStatus('Ошибка авторизации: '+error.message);
+  return;
+ }
+
  currentUser=data.session?.user||null;
  updateAccountButton();
 
- if(currentUser)await loadCloudChats();
+ if(currentUser){
+  await loadCloudChats();
+ }
 
- supabaseClient.auth.onAuthStateChange(async(event,session)=>{
+ supabaseClient.auth.onAuthStateChange((event,session)=>{
   currentUser=session?.user||null;
   updateAccountButton();
 
-  if(event==='SIGNED_IN'&&currentUser){
+  if(event==='SIGNED_IN'){
    authModal.classList.remove('open');
-   await loadCloudChats();
+   Promise.resolve().then(()=>loadCloudChats());
   }
 
   if(event==='SIGNED_OUT'){
-   setStatus('Ты вышел из аккаунта. Локальная история осталась на этом устройстве.');
+   setStatus('Выход выполнен. Локальная история осталась на устройстве.');
   }
  });
 }
 
-renderHistory();
 init();
 </script>
 </body>
