@@ -1,4 +1,3 @@
-
 <!doctype html>
 <html lang="ru">
 <head>
@@ -118,7 +117,6 @@ textarea{flex:1;min-width:0;resize:none;max-height:130px;border:0;outline:0;back
 <div id="authStatus" style="font-size:12px;color:#aaa;margin-top:12px"></div>
 </div>
 </div>
-
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 const API_URL='https://slipgpt-api.nikitakuzov59.workers.dev/';
@@ -139,6 +137,7 @@ let currentUser=null;
 let supabaseClient=null;
 let authMode='login';
 let sending=false;
+let userMemories=[];
 
 let chats=[];
 try{
@@ -316,6 +315,70 @@ function renderFiles(){
   'Выбрано: '+selectedFiles.map(f=>f.name).join(', '):'';
 }
 
+async function loadMemories(){
+ if(!currentUser||!supabaseClient){
+  userMemories=[];
+  return;
+ }
+
+ try{
+  const {data,error}=await supabaseClient
+   .from('memories')
+   .select('id,content,created_at')
+   .eq('user_id',currentUser.id)
+   .order('created_at',{ascending:false})
+   .limit(100);
+
+  if(error)throw error;
+
+  userMemories=(data||[]).map(item=>({
+   id:item.id,
+   content:item.content
+  }));
+
+  console.log('Загружено воспоминаний:',userMemories.length);
+ }catch(error){
+  console.error('Memory load error:',error);
+  setStatus('Не удалось загрузить память: '+error.message);
+  userMemories=[];
+ }
+}
+
+async function saveMemoryUpdates(updates){
+ if(!currentUser||!supabaseClient||!Array.isArray(updates))return;
+
+ const clean=updates
+  .filter(item=>typeof item==='string')
+  .map(item=>item.trim())
+  .filter(item=>item.length>0&&item.length<=500);
+
+ if(!clean.length)return;
+
+ const unique=[...new Set(clean)]
+  .filter(item=>!userMemories.some(m=>m.content===item));
+
+ if(!unique.length)return;
+
+ const rows=unique.map(content=>({
+  user_id:currentUser.id,
+  content
+ }));
+
+ const {data,error}=await supabaseClient
+  .from('memories')
+  .insert(rows)
+  .select('id,content');
+
+ if(error){
+  console.error('Memory save error:',error);
+  setStatus('Ответ получен, но память не сохранена: '+error.message);
+  return;
+ }
+
+ userMemories.push(...(data||[]));
+ console.log('Сохранено воспоминаний:',(data||[]).length);
+}
+
 async function loadCloudChats(){
  if(!currentUser||!supabaseClient)return;
 
@@ -344,7 +407,7 @@ async function loadCloudChats(){
    cloudMessages=result.data||[];
   }
 
-  const remote=cloudChats.map(c=>({
+  const remote=(cloudChats||[]).map(c=>({
    id:'cloud-'+c.id,
    cloudId:c.id,
    title:c.title,
@@ -419,8 +482,7 @@ async function loadCloudChats(){
   setStatus('Ошибка синхронизации: '+error.message);
  }
 }
-
-function updateAccountButton(){
+ function updateAccountButton(){
  $('accountBtn').textContent=currentUser?currentUser.email:'Войти';
 }
 
@@ -445,7 +507,7 @@ function updateAuthView(){
 }
 
 function openAuth(){
- authMode=currentUser?'login':'login';
+ authMode='login';
  updateAuthView();
  authModal.classList.add('open');
 }
@@ -470,6 +532,7 @@ $('authSubmit').onclick=async()=>{
   if(error){result.textContent=error.message;return;}
 
   currentUser=null;
+  userMemories=[];
   updateAccountButton();
   authModal.classList.remove('open');
   setStatus('Выход выполнен.');
@@ -530,6 +593,7 @@ $('photoInput').onchange=e=>{
  renderFiles();
  e.target.value='';
 };
+
 $('videoInput').onchange=e=>{
  selectedFiles.push(...e.target.files);
  renderFiles();
@@ -618,6 +682,14 @@ form.addEventListener('submit',async e=>{
 
   setStatus('slipGPT думает...');
 
+  const previousHistory=chat.messages
+   .slice(0,-1)
+   .slice(-12)
+   .map(m=>({
+    role:m.role,
+    content:m.text
+   }));
+
   let reply='';
 
   try{
@@ -625,13 +697,22 @@ form.addEventListener('submit',async e=>{
     method:'POST',
     headers:{'Content-Type':'application/json'},
     body:JSON.stringify({
-     message:value||'Пользователь отправил вложение. Обработка файлов пока не подключена.'
+     message:value||'Пользователь отправил вложение. Обработка файлов пока не подключена.',
+     history:previousHistory,
+     memories:userMemories.map(m=>m.content)
     })
    });
 
    const data=await response.json();
+
    if(!response.ok)throw new Error(data.error||'Ошибка сервера');
+
    reply=data.reply||'Пустой ответ от AI.';
+
+   if(Array.isArray(data.memory_updates)){
+    await saveMemoryUpdates(data.memory_updates);
+   }
+
   }catch(error){
    reply='Не удалось подключиться к AI: '+error.message;
   }
@@ -639,7 +720,12 @@ form.addEventListener('submit',async e=>{
   lastBotText=reply;
   addMessage(reply,'bot');
 
-  chat.messages.push({role:'assistant',text:reply,files:[]});
+  chat.messages.push({
+   role:'assistant',
+   text:reply,
+   files:[]
+  });
+
   saveChats();
 
   try{
@@ -650,7 +736,8 @@ form.addEventListener('submit',async e=>{
   }
 
   if(!statusEl.textContent.startsWith('Ответ получен')&&
-     !statusEl.textContent.startsWith('Сообщение сохранено')){
+     !statusEl.textContent.startsWith('Сообщение сохранено')&&
+     !statusEl.textContent.startsWith('Не удалось сохранить память')){
    setStatus('');
   }
 
@@ -696,6 +783,7 @@ async function init(){
 
  if(currentUser){
   await loadCloudChats();
+  await loadMemories();
  }
 
  supabaseClient.auth.onAuthStateChange((event,session)=>{
@@ -704,15 +792,18 @@ async function init(){
 
   if(event==='SIGNED_IN'){
    authModal.classList.remove('open');
-   Promise.resolve().then(()=>loadCloudChats());
+   Promise.resolve().then(async()=>{
+    await loadCloudChats();
+    await loadMemories();
+   });
   }
 
   if(event==='SIGNED_OUT'){
+   userMemories=[];
    setStatus('Выход выполнен. Локальная история осталась на устройстве.');
   }
  });
 }
-
 init();
 </script>
 </body>
